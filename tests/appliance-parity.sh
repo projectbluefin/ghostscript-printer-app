@@ -146,10 +146,16 @@ podman run --rm --user 0:0 --entrypoint /usr/bin/bash \
   command -v bash >/dev/null
   command -v python3 >/dev/null
   for interpreter in perl ruby node lua tclsh wish; do
-    ! command -v "$interpreter" >/dev/null 2>&1
+    if command -v "$interpreter" >/dev/null 2>&1; then
+      printf "FAIL: interpreter %s is in the image\n" "$interpreter" >&2
+      exit 1
+    fi
   done
   for tool in apt apt-get apk dnf dpkg pacman rpm pip pip3 cc c++ gcc g++ clang make cmake meson ninja pkg-config autoconf automake libtool ld ar as nm objcopy ranlib strip; do
-    ! command -v "$tool" >/dev/null 2>&1
+    if command -v "$tool" >/dev/null 2>&1; then
+      printf "FAIL: package manager or build tool %s is in the image\n" "$tool" >&2
+      exit 1
+    fi
   done
 
   python3 - <<"PY"

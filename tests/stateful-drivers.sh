@@ -86,7 +86,10 @@ podman exec "$name" /usr/bin/bash -c '
   test -f "$state/foo2zjs/foo2zjs/gamma.ps"
   test -f "$state/foo2zjs/foo2zjs/crd/screen1200.ps"
   test -f "$state/m2300w/0.51/psfiles/prolog.ps"
-  ! grep -R "/ghostscript-printer-app/current" /etc/hp "$state/hplip" /usr/bin/*-wrapper
+  if grep -R -q "/ghostscript-printer-app/current" /etc/hp "$state/hplip" /usr/bin/*-wrapper; then
+    printf "FAIL: a stale Snap path is in the HPLIP config or a driver wrapper\n" >&2
+    exit 1
+  fi
 
   binaries=(
     hpijs psnup

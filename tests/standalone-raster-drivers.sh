@@ -33,10 +33,12 @@ podman run --rm --entrypoint /usr/bin/bash "$image" -c '
     [[ "$dependencies" != *"not found"* ]]
   done
   test -f /usr/share/ghostscript-printer-app/pnm2ppa.conf
-  ! command -v cc
-  ! command -v gcc
-  ! command -v make
-  ! command -v autoconf
+  for tool in cc gcc make autoconf; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      printf "FAIL: build tool %s is in the image\n" "$tool" >&2
+      exit 1
+    fi
+  done
 
   assert_output() {
     local first="$1" second="$2" byte_count="$3" expected="$4"
