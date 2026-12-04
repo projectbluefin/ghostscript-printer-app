@@ -513,8 +513,9 @@ PAPPL with PAM and ships a service configuration for this appliance.
 Setting an unlisted server option such as `no-tls` or `none`, a name with
 characters outside `[A-Za-z0-9_.-]`, a group PAPPL cannot resolve (it would
 otherwise skip the group check and admit every authenticated user), or a group
-without an auth service is rejected. `tests/entrypoint-validation.sh` covers
-those rejections on the host; `tests/core-appliance.sh` verifies the
+without an auth service is rejected, as is any `PRINTER_APP_LISTEN_HOSTNAME`
+other than `localhost`. `tests/entrypoint-validation.sh` covers those
+rejections and the forwarded `listen-hostname` on the host; `tests/core-appliance.sh` verifies the
 `no-web-interface` behaviour against the built image.
 
 For USB printers, add these options to `podman run`:

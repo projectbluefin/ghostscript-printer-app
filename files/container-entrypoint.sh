@@ -42,6 +42,18 @@ if [[ -n "${PRINTER_APP_SERVER_OPTIONS:-}" ]]; then
   done
 fi
 
+# PRINTER_APP_LISTEN_HOSTNAME=localhost binds PAPPL's listener to loopback, so a
+# host-network run serves IPP and the web interface only to the host itself.
+# Only localhost is accepted: an address such as 0.0.0.0 or 127.0.0.1, or any
+# other name, would be passed to PAPPL as a host name to resolve and could
+# widen or silently change what the listener binds, so it is refused.
+listen_hostname=""
+if [[ -n "${PRINTER_APP_LISTEN_HOSTNAME:-}" ]]; then
+  [[ "$PRINTER_APP_LISTEN_HOSTNAME" == localhost ]] \
+    || usage_error "PRINTER_APP_LISTEN_HOSTNAME supports only 'localhost'"
+  listen_hostname=localhost
+fi
+
 # Syntax first (exit 64), then what this image can honour (exit 78), so a
 # malformed value is diagnosed the same way on any host.
 if [[ -n "${PRINTER_APP_AUTH_SERVICE:-}" ]]; then
@@ -188,6 +200,9 @@ if [[ -n "${PORT:-}" ]]; then
 fi
 if ((${#server_options[@]} > 0)); then
   args+=(-o "server-options=$(IFS=,; printf '%s' "${server_options[*]}")")
+fi
+if [[ -n "${listen_hostname:-}" ]]; then
+  args+=(-o "listen-hostname=$listen_hostname")
 fi
 if [[ -n "${PRINTER_APP_AUTH_SERVICE:-}" ]]; then
   args+=(-o "auth-service=$PRINTER_APP_AUTH_SERVICE")
