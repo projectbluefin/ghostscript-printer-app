@@ -9,15 +9,18 @@ state_failure_name="ghostscript-printer-app-state-failure"
 no_web_name="ghostscript-printer-app-no-web-interface"
 rejected_name="ghostscript-printer-app-rejected-setting"
 large_output_name="ghostscript-printer-app-large-log"
+listen_name="ghostscript-printer-app-listen-localhost"
 port="${PORT:-18000}"
 failure_port="$((port + 1))"
 no_web_port="$((port + 2))"
 no_web_sink_port="$((no_web_port + 1000))"
+listen_port="$((port + 3))"
 no_web_output="$(mktemp)"
 no_web_sink_pid=""
 state_dir="$(mktemp -d)"
 empty_state_dir="$(mktemp -d)"
 no_web_state_dir="$(mktemp -d)"
+listen_state_dir="$(mktemp -d)"
 
 # On any failure, name the failing command and dump the appliance state so a
 # CI failure explains itself. Subshells inherit the ERR trap (-E); only the top
@@ -32,7 +35,7 @@ dump_diagnostics() {
   local container
   printf 'FAIL: %s\n' "${failed_command:-explicit exit}" >&2
   podman ps -a >&2 || true
-  for container in "$name" "$failure_name" "$invalid_name" "$state_failure_name" "$no_web_name" "$rejected_name"; do
+  for container in "$name" "$failure_name" "$invalid_name" "$state_failure_name" "$no_web_name" "$rejected_name" "$listen_name"; do
     podman container exists "$container" 2>/dev/null || continue
     printf -- '--- %s: %s\n' "$container" \
       "$(podman inspect "$container" --format '{{.State.Status}} exit={{.State.ExitCode}}' 2>&1)" >&2
@@ -51,13 +54,13 @@ cleanup() {
   local status=$?
   trap - ERR
   ((status == 0)) || dump_diagnostics
-  podman rm --force --ignore "$name" "$failure_name" "$invalid_name" "$state_failure_name" "$no_web_name" "$rejected_name" "$large_output_name" >/dev/null 2>&1 || true
+  podman rm --force --ignore "$name" "$failure_name" "$invalid_name" "$state_failure_name" "$no_web_name" "$rejected_name" "$large_output_name" "$listen_name" >/dev/null 2>&1 || true
   if [[ -n "$no_web_sink_pid" ]]; then
     kill "$no_web_sink_pid" >/dev/null 2>&1 || true
     wait "$no_web_sink_pid" 2>/dev/null || true
   fi
-  podman unshare chmod -R u+w "$state_dir" "$empty_state_dir" "$no_web_state_dir"
-  podman unshare rm -rf "$state_dir" "$empty_state_dir" "$no_web_state_dir"
+  podman unshare chmod -R u+w "$state_dir" "$empty_state_dir" "$no_web_state_dir" "$listen_state_dir"
+  podman unshare rm -rf "$state_dir" "$empty_state_dir" "$no_web_state_dir" "$listen_state_dir"
   rm -f "$no_web_output"
 }
 trap 'record_failure "$LINENO" "$BASH_COMMAND"' ERR
@@ -109,10 +112,24 @@ wait_for_https() {
 }
 
 http_status() {
-  local scheme="$1" target_port="$2" path="$3"
+  local scheme="$1" target_port="$2" path="$3" address="${4:-127.0.0.1}"
   curl --insecure --silent --output /dev/null --write-out '%{http_code}' \
-    "${scheme}://127.0.0.1:${target_port}${path}" 2>/dev/null || printf '000'
+    "${scheme}://${address}:${target_port}${path}" 2>/dev/null || printf '000'
 }
+
+# The host's own non-loopback IPv4 address (the source address of its default
+# route), used to check what a listener serves beyond loopback. No packet is
+# sent: connecting a UDP socket only selects the route.
+host_address="$(python3 -c '
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.connect(("192.0.2.1", 9))
+print(s.getsockname()[0])
+')"
+if [[ -z "$host_address" || "$host_address" == 127.* ]]; then
+  printf 'FAIL: no non-loopback IPv4 address to check the listener against (got %s)\n' "${host_address:-nothing}" >&2
+  exit 1
+fi
 
 # A rejected setting must exit before any service starts, with the named
 # status and a diagnostic that explains the refusal.
@@ -373,6 +390,14 @@ if [[ "$ready" -ne 1 ]]; then
   exit 1
 fi
 assert_container_log_absent "$no_web_name" 'NOTICE: web administration is available only on host loopback'
+# Without PRINTER_APP_LISTEN_HOSTNAME the listener also answers on the host's
+# network address; this is the control for the restricted listener below.
+# curl reports 000 when it cannot connect (http_status may print it twice).
+status="$(http_status http "$no_web_port" / "$host_address")"
+if [[ "$status" == 000* ]]; then
+  printf 'FAIL: unrestricted listener did not answer on %s:%s\n' "$host_address" "$no_web_port" >&2
+  exit 1
+fi
 podman exec "$no_web_name" ghostscript-printer-app \
   -u "$no_web_system_uri" \
   -d no-web-test \
@@ -403,6 +428,28 @@ wait "$no_web_sink_pid"
 no_web_sink_pid=""
 python3 -c 'import pathlib, sys; assert pathlib.Path(sys.argv[1]).read_bytes().startswith(b"\x1b%-12345X")' "$no_web_output"
 podman stop --time 15 "$no_web_name" >/dev/null
+
+# PRINTER_APP_LISTEN_HOSTNAME=localhost must bind the listener to loopback in
+# the built image: the host still reaches it on 127.0.0.1, but the host's
+# network address is refused. tests/entrypoint-validation.sh only checks the
+# argument the entrypoint passes; this checks that PAPPL honours it.
+chmod 0777 "$listen_state_dir"
+podman run -d \
+  --name "$listen_name" \
+  --network host \
+  -e PORT="$listen_port" \
+  -e PRINTER_APP_LISTEN_HOSTNAME=localhost \
+  -v "$listen_state_dir:/var/lib/ghostscript-printer-app:Z" \
+  "$image" >/dev/null
+wait_for_http "$listen_port"
+for scheme in http https; do
+  status="$(http_status "$scheme" "$listen_port" / "$host_address")"
+  if [[ "$status" != 000* ]]; then
+    printf 'FAIL: %s://%s:%s/ returned %s with PRINTER_APP_LISTEN_HOSTNAME=localhost, expected no connection\n' "$scheme" "$host_address" "$listen_port" "$status" >&2
+    exit 1
+  fi
+done
+podman stop --time 15 "$listen_name" >/dev/null
 
 # Verify that log assertions safely handle container output exceeding a standard
 # 64 KiB pipe buffer without SIGPIPE (exit 141) under pipefail for both positive
