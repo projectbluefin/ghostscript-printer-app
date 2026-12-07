@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Fail-closed checks for the web-administration knobs of
-# files/container-entrypoint.sh. Every case here must be rejected before the
-# entrypoint touches persistent state, so this runs on the host without the
-# image; the accepted values are exercised against the real image by
-# tests/core-appliance.sh. PRINTER_APP_LISTEN_HOSTNAME is also checked for the
-# argument it adds to the PAPPL command line (see expect_argument below).
+# Fail-closed checks for the settings and the state volume of
+# files/container-entrypoint.sh. The entrypoint hands both to the shared
+# printing-base startup library, so these source that library at the
+# fsdk-containers junction ref (tests/source-printing-base.sh) and call the same
+# functions the entrypoint calls. Every case must be rejected before any state
+# is touched, so this runs on the host without the image; the accepted values
+# are exercised against the real image by tests/core-appliance.sh.
 set -Eeuo pipefail
 
-entrypoint="$(dirname "$0")/../files/container-entrypoint.sh"
+source "$(dirname "$0")/source-printing-base.sh"
 failures=0
 
 # expect_rejection <exit status> <diagnostic substring> NAME=VALUE...
@@ -16,7 +17,7 @@ expect_rejection() {
   shift 2
   local output status
   set +e
-  output="$(env -i PATH="$PATH" "$@" bash "$entrypoint" 2>&1 </dev/null)"
+  output="$(env -i PATH="$PATH" LIB="$LIB" "$@" bash -c 'source "$LIB"; printer_app_validate "Ghostscript Printer Application"' 2>&1 </dev/null)"
   status=$?
   set -e
   if [[ "$status" -ne "$expected_status" || "$output" != *"$expected_message"* ]]; then
@@ -28,6 +29,9 @@ expect_rejection() {
 }
 
 expect_rejection 64 'PORT must be numeric' PORT=invalid
+expect_rejection 64 'PORT must be between 1 and 65535' PORT=0
+expect_rejection 64 'PORT must be between 1 and 65535' PORT=65536
+expect_rejection 64 'PRINTER_APP_INSTANCE must contain at least one letter' PRINTER_APP_INSTANCE=---
 
 # Only allow-listed PAPPL server options are forwarded; pappl-retrofit would
 # silently drop anything else, and no-tls / none weaken the appliance.
@@ -61,36 +65,15 @@ expect_rejection 64 "PRINTER_APP_LISTEN_HOSTNAME supports only 'localhost'" PRIN
 expect_rejection 64 "PRINTER_APP_LISTEN_HOSTNAME supports only 'localhost'" PRINTER_APP_LISTEN_HOSTNAME=127.0.0.1
 expect_rejection 64 "PRINTER_APP_LISTEN_HOSTNAME supports only 'localhost'" PRINTER_APP_LISTEN_HOSTNAME=example.com
 
-# Accepted values never reach the point of exiting, so check the PAPPL command
-# line instead: run the entrypoint's validation prologue (up to the state setup)
-# and its argument block (up to the server launch), sliced by marker so the
-# real code runs, and print the resulting arguments one per line.
-line_of() {
-  local pattern="$1" line
-  line="$(grep -n -E "$pattern" "$entrypoint" | head -n 1 | cut -d: -f1)"
-  if [[ -z "${line:-}" ]]; then
-    printf 'tests/entrypoint-validation.sh: no line matching %s in %s\n' "$pattern" "$entrypoint" >&2
-    exit 1
-  fi
-  printf '%s\n' "$line"
-}
-prologue_end="$(line_of '^umask 077$')"
-arguments_start="$(line_of '^args=\(-o "log-file=')"
-launch_start="$(line_of '^ghostscript-printer-app "\$\{args\[@\]\}" server &$')"
-arguments_script="$(
-  sed -n "1,$((prologue_end - 1))p" "$entrypoint"
-  printf 'state_dir=/var/lib/ghostscript-printer-app\n'
-  sed -n "${arguments_start},$((launch_start - 1))p" "$entrypoint"
-  printf 'printf "%%s\\n" "${args[@]}"\n'
-)"
-
+# Accepted values never reach the point of exiting, so print the arguments the
+# library builds for the server, one per line.
 # expect_argument present|absent <argument> NAME=VALUE...
 expect_argument() {
   local want="$1" argument="$2"
   shift 2
   local output status found=absent
   set +e
-  output="$(env -i PATH="$PATH" "$@" bash -c "$arguments_script" 2>/dev/null </dev/null)"
+  output="$(env -i PATH="$PATH" LIB="$LIB" "$@" bash -c 'source "$LIB"; printer_app_validate "Ghostscript Printer Application"; printf "%s\n" "${printer_app_args[@]}"' 2>/dev/null </dev/null)"
   status=$?
   set -e
   grep -Fxq -- "$argument" <<< "$output" && found=present
@@ -105,12 +88,49 @@ expect_argument() {
 expect_argument present listen-hostname=localhost PRINTER_APP_LISTEN_HOSTNAME=localhost
 expect_argument absent listen-hostname=localhost
 expect_argument absent listen-hostname=localhost PRINTER_APP_LISTEN_HOSTNAME=
-# Existing knobs are forwarded as before alongside the listener restriction.
 expect_argument present server-port=8000 PORT=8000 PRINTER_APP_LISTEN_HOSTNAME=localhost
 expect_argument present server-options=no-web-interface PRINTER_APP_SERVER_OPTIONS=no-web-interface PRINTER_APP_LISTEN_HOSTNAME=localhost
+# PRINTER_APP_INSTANCE names the instance in the advertised system name.
+expect_argument present "system-name='Ghostscript Printer Application (lab-1)'" PRINTER_APP_INSTANCE=lab-1
+
+# A storage folder that is a symlink is refused with 73 before the library
+# follows it out of the volume to change permissions elsewhere.
+expect_state_refusal() {
+  local label="$1" layout="$2" output status
+  set +e
+  output="$(env -i PATH="$PATH" LIB="$LIB" STATE="$state_root" bash -c "source \"\$LIB\"; $layout" 2>&1 </dev/null)"
+  status=$?
+  set -e
+  if [[ "$status" -ne 73 || "$output" != *'must not be a symlink'* ]]; then
+    printf 'FAIL: %s exited %s (expected 73) with: %s\n' "$label" "$status" "$output" >&2
+    failures=$((failures + 1))
+  else
+    printf 'ok: %s -> 73\n' "$label"
+  fi
+}
+prepare='printer_app_prepare_state "$STATE" ghostscript-printer-app "$STATE/pnm2ppa" "$STATE/hplip" "$STATE/hplip/run" "$STATE/foo2zjs" "$STATE/m2300w"'
+scratch="$(mktemp -d)"
+outside="$scratch/outside"
+mkdir "$outside"
+for folder in cups spool pnm2ppa hplip foo2zjs m2300w; do
+  state_root="$scratch/state-$folder"
+  mkdir "$state_root"
+  ln -s "$outside" "$state_root/$folder"
+  expect_state_refusal "symlinked $folder folder" "$prepare"
+done
+state_root="$scratch/state-nested"
+mkdir -p "$state_root"
+ln -s "$outside" "$state_root/hplip"
+expect_state_refusal 'symlinked parent of hplip/run' "$prepare"
+if [[ -n "$(ls -A "$outside")" ]]; then
+  printf 'FAIL: a refused symlinked folder was written through\n' >&2
+  failures=$((failures + 1))
+fi
+
+rm -rf "$scratch"
 
 if ((failures > 0)); then
   printf 'FAIL: %d entrypoint validation case(s) did not fail closed\n' "$failures" >&2
   exit 1
 fi
-printf 'OK: entrypoint rejects malformed web-administration settings and forwards the listener restriction\n'
+printf 'OK: entrypoint settings and storage checks fail closed through the shared startup library\n'

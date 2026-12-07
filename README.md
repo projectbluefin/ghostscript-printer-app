@@ -479,6 +479,7 @@ malformed value, `78` for a value this image cannot enforce):
 | `PRINTER_APP_AUTH_SERVICE` | `-o auth-service=…` | A PAM service name (`[A-Za-z0-9_.-]`). Refused with exit `78` while the image's PAPPL is built without PAM (see below). |
 | `PRINTER_APP_ADMIN_GROUP` | `-o admin-group=…` | A group from the image's `/etc/group`; requires `PRINTER_APP_AUTH_SERVICE`. |
 | `PRINTER_APP_LISTEN_HOSTNAME` | `-o listen-hostname=localhost` | Only `localhost`: binds the listener to loopback for host-network runs, limiting IPP and web access to the host; any other non-empty value exits `64`. Unset leaves the listener unrestricted. |
+| `PRINTER_APP_INSTANCE` | `-o system-name=…` | A name for this instance (letters, digits, `-` and `_`; other characters become `-`, at most 24 characters), advertised as `Ghostscript Printer Application (<name>)` so several instances can share one network. A value with nothing usable exits `64`. |
 
 `PRINTER_APP_SERVER_OPTIONS=no-web-interface` disables the web interface:
 every web page, including the
@@ -514,7 +515,13 @@ Setting an unlisted server option such as `no-tls` or `none`, a name with
 characters outside `[A-Za-z0-9_.-]`, a group PAPPL cannot resolve (it would
 otherwise skip the group check and admit every authenticated user), or a group
 without an auth service is rejected, as is any `PRINTER_APP_LISTEN_HOSTNAME`
-other than `localhost`. `tests/entrypoint-validation.sh` covers those
+other than `localhost`. The entrypoint uses the shared printing startup code for these checks and for
+the storage folders under `/var/lib/ghostscript-printer-app`. It exits `73` with
+`Persistent state is not writable or cannot be secured` when the volume or one
+of its folders is not writable, and also when a storage folder is a symlink, so
+permissions are never changed outside the volume. `PORT` must be between 1 and
+65535, otherwise it exits `64`.
+`tests/entrypoint-validation.sh` covers those
 rejections and the forwarded `listen-hostname` on the host; `tests/core-appliance.sh` verifies the
 `no-web-interface` behaviour against the built image.
 

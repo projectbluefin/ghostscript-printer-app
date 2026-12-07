@@ -91,7 +91,7 @@ expect_state_failure() {
   done
   read -r running status <<< "$(podman inspect "$state_failure_name" --format '{{.State.Running}} {{.State.ExitCode}}')"
   logs="$(podman logs "$state_failure_name" 2>&1)"
-  if [[ "$running" != false || "$status" -ne 73 || "$logs" != *"Persistent state is not writable: $expected_path;"* ]]; then
+  if [[ "$running" != false || "$status" -ne 73 || "$logs" != *"Persistent state is not writable or cannot be secured: $expected_path;"* ]]; then
     printf '%s\nFAIL: unwritable state must exit 73 with a path-specific diagnostic (running=%s, status=%s)\n' "$logs" "$running" "$status" >&2
     exit 1
   fi
@@ -214,7 +214,7 @@ wait_for_http "$port"
 wait_for_https "$port"
 check_private_state "$name"
 # Web administration is restricted to loopback; the entrypoint must say so.
-assert_container_log "$name" 'NOTICE: web administration is available only on host loopback'
+assert_container_log "$name" 'NOTICE: web administration is available only from the host itself'
 podman exec "$name" /usr/bin/bash -c '
   set -e
   test "$(id -u):$(id -g)" = 65532:65532
@@ -341,6 +341,16 @@ for state_file in ghostscript-printer-app.state ghostscript-printer-app.log; do
     -c 'chmod u+w "$1"' -- "/var/lib/ghostscript-printer-app/$state_file"
 done
 
+# A storage folder redirected elsewhere by a symlink is refused (73) before the
+# shared startup code could change permissions outside the volume.
+podman run --rm --entrypoint /usr/bin/bash \
+  -v "$state_dir:/var/lib/ghostscript-printer-app:Z" "$image" \
+  -c 'mv /var/lib/ghostscript-printer-app/spool /var/lib/ghostscript-printer-app/spool.real && ln -s /tmp /var/lib/ghostscript-printer-app/spool'
+expect_state_failure "$state_dir:/var/lib/ghostscript-printer-app:Z" '/var/lib/ghostscript-printer-app/spool must not be a symlink'
+podman run --rm --entrypoint /usr/bin/bash \
+  -v "$state_dir:/var/lib/ghostscript-printer-app:Z" "$image" \
+  -c 'rm /var/lib/ghostscript-printer-app/spool && mv /var/lib/ghostscript-printer-app/spool.real /var/lib/ghostscript-printer-app/spool'
+
 set +e
 podman run --name "$invalid_name" -e PORT=invalid "$image" >/dev/null 2>&1
 invalid_status=$?
@@ -389,7 +399,7 @@ if [[ "$ready" -ne 1 ]]; then
   printf 'FAIL: listener did not answer (with 404) after starting with no-web-interface\n' >&2
   exit 1
 fi
-assert_container_log_absent "$no_web_name" 'NOTICE: web administration is available only on host loopback'
+assert_container_log_absent "$no_web_name" 'NOTICE: web administration is available only from the host itself'
 # Without PRINTER_APP_LISTEN_HOSTNAME the listener also answers on the host's
 # network address; this is the control for the restricted listener below.
 # curl reports 000 when it cannot connect (http_status may print it twice).

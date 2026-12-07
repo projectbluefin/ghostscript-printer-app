@@ -10,6 +10,10 @@
 # is a container that leaves daemons behind, hangs on shutdown, reports success
 # after a daemon died, or forwards the wrong options to PAPPL.
 #
+# The shared startup library is sourced at the junction ref pinned in
+# elements/fsdk-containers.bst (see tests/source-printing-base.sh), because the
+# entrypoint takes its server arguments from printer_app_validate.
+#
 # Three blocks are sliced out of the entrypoint by marker, so the test runs the
 # real code rather than a copy, and fails loudly if a marker disappears:
 #   supervision  children=()                        .. trap stop_children EXIT
@@ -20,6 +24,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+source "$root/tests/source-printing-base.sh"
 entrypoint="$root/files/container-entrypoint.sh"
 
 work="$(mktemp -d)"
@@ -86,6 +91,12 @@ set -euo pipefail
 dbus_mode="\$1"
 shift
 server_options=("\$@")
+if ((\${#server_options[@]} > 0)); then
+  PRINTER_APP_SERVER_OPTIONS="\$(IFS=,; printf '%s' "\${server_options[*]}")"
+  export PRINTER_APP_SERVER_OPTIONS
+fi
+source "\$LIB"
+printer_app_validate 'Ghostscript Printer Application'
 printf '%s\n' "\$\$" >"\${HARNESS_PID:-/dev/null}"
 # COUNTME=1 stands in for the shared entrypoint library's countme hooks, which
 # the entrypoint calls only when they are defined. Start records how many
@@ -137,6 +148,7 @@ harness_env() {
   printf '%s\n' \
     "PATH=$work/bin:$PATH" \
     "CHILD=$child" \
+    "LIB=$LIB" \
     "READY=$case_dir/ready" \
     "STOPPED=$case_dir/stopped" \
     "ORDER=$case_dir/order" \
@@ -188,7 +200,7 @@ if [[ "$(cat "$case_dir/args")" == "$expected" ]]; then
 else
   fail "defaults: ghostscript-printer-app got: $(paste -sd' ' "$case_dir/args")"
 fi
-if grep -Fxq 'NOTICE: web administration is available only on host loopback; set PRINTER_APP_SERVER_OPTIONS=no-web-interface to disable it' "$case_dir/stderr"; then
+if grep -Fxq 'NOTICE: web administration is available only from the host itself; set PRINTER_APP_SERVER_OPTIONS=no-web-interface to disable it' "$case_dir/stderr"; then
   pass 'local web administration prints the NOTICE'
 else
   fail "local web administration did not print the expected NOTICE: $(cat "$case_dir/stderr")"
@@ -207,14 +219,6 @@ if grep -q NOTICE "$case_dir/stderr"; then
   fail 'no-web-interface still printed the web administration NOTICE'
 else
   pass 'no-web-interface suppresses the NOTICE'
-fi
-
-new_case
-EXTRA_ENV="" run_harness exit:0 run no-web-interface no-web-interface
-if grep -qx 'server-options=no-web-interface,no-web-interface' "$case_dir/args"; then
-  pass 'repeated server options are joined with commas'
-else
-  fail "repeated options: ghostscript-printer-app got: $(paste -sd' ' "$case_dir/args")"
 fi
 
 # --- exit status propagation --------------------------------------------------
