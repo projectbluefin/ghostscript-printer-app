@@ -319,14 +319,31 @@ jobs:
           DIGEST: ${{ steps.publish.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign sign --yes --recursive "${IMAGE}@${DIGEST}"
+          # sigstore's public transparency log intermittently answers 500, and
+          # cosign does not retry a failed tlog upload: one such response
+          # aborted the whole publication before the image was tagged
+          # (issue #223). Retry with backoff; re-signing a digest that already
+          # has a signature merely adds another one, so a partial attempt is
+          # safe to repeat.
+          sign() {
+            local attempt
+            for attempt in 1 2 3; do
+              if cosign sign --yes "$@"; then
+                return 0
+              fi
+              printf 'cosign sign %s failed (attempt %d/3)\n' "$*" "$attempt" >&2
+              if (( attempt < 3 )); then sleep $((attempt * 30)); fi
+            done
+            return 1
+          }
+          sign --recursive "${IMAGE}@${DIGEST}"
           sbom_digest="$(oras attach --format json --no-tty \
             --artifact-type application/vnd.spdx+json \
             --annotation org.opencontainers.image.title=ghostscript-printer-app-sbom \
             "${IMAGE}@${DIGEST}" \
             ghostscript-printer-app.spdx.json:application/spdx+json | jq -r .digest)"
           [[ "$sbom_digest" == sha256:* ]]
-          cosign sign --yes "${IMAGE}@${sbom_digest}"
+          sign "${IMAGE}@${sbom_digest}"
           echo "sbom-digest=$sbom_digest" >> "$GITHUB_OUTPUT"
       - name: Generate GitHub provenance attestation
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
