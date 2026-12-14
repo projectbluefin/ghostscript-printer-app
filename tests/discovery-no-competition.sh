@@ -2,7 +2,7 @@
 set -euo pipefail
 
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-discovery}"
 alpha_name="ghostscript-printer-app-discovery-alpha"
 beta_name="ghostscript-printer-app-discovery-beta"
 alpha_port="${PORT:-18050}"

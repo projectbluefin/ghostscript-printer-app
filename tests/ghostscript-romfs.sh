@@ -2,7 +2,7 @@
 # Rule 14: full-size IJS pages exposed corrupt ROMFS ICC reads with zlib-ng.
 set -euo pipefail
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-ghostscript-romfs}"
 sink_port="${ROMFS_SINK_PORT:-19050}"
 work="$(mktemp -d)"
 sink_pid=""

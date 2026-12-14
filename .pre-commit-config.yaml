@@ -29,3 +29,15 @@ repos:
         entry: 'uses:(?!.*projectbluefin/).*@(main|master|latest|v[0-9])'
         types: [yaml]
         files: '\.github/workflows/'
+      # #395: the local build image reference is defined once, as image_ref
+      # in the Justfile (exported to recipes/tests as IMAGE). Restating the
+      # literal in a shell or Python entry point lets a test silently check
+      # a stale image after a rename, so block it at commit time. The
+      # literal in this hook's entry is the gate definition itself, and
+      # tests/test_image_ref_single_source.py (run by `just validate`)
+      # re-checks the same scope plus the Justfile recipes.
+      - id: no-restated-image-ref
+        name: Block restated local build image reference outside the Justfile (#395)
+        language: pygrep
+        entry: 'ghcr\.io/projectbluefin/ghostscript-printer-app:build'
+        files: '\.(sh|py)$'

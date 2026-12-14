@@ -2,7 +2,7 @@
 set -euo pipefail
 
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-payload}"
 name="ghostscript-printer-app-payload"
 port="${PORT:-18010}"
 state_dir="$(mktemp -d)"

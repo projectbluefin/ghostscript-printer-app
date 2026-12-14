@@ -5,6 +5,11 @@
 #   skopeo inspect --format '{{.Digest}}' docker://<image>:<tag>
 bst2_image := env("BST2_IMAGE", "registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561")
 image_ref := "ghcr.io/projectbluefin/ghostscript-printer-app:build"
+# Single source for the image reference (#395): recipes and the tests/*.sh
+# they invoke consume IMAGE from here and must not restate the literal
+# (enforced by the no-restated-image-ref pre-commit hook and by
+# tests/test_image_ref_single_source.py, run by `just validate`).
+export IMAGE := image_ref
 
 default:
     @just --list
@@ -64,6 +69,7 @@ validate:
     PYTHONDONTWRITEBYTECODE=1 python3 tests/renovate.py
     python3 tests/test_python_install_pins.py
     python3 tests/test_bst_cache_restore.py
+    python3 tests/test_image_ref_single_source.py
     just show-graph
 
 # Loading the graph fetches the junctions (fsdk-containers and, through it,

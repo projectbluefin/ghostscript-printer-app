@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-core}"
 name="ghostscript-printer-app-smoke"
 failure_name="ghostscript-printer-app-child-failure"
 invalid_name="ghostscript-printer-app-invalid-port"

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify}"
 
 expect_equal() {
   local label="$1" actual="$2" expected="$3"

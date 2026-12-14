@@ -2,7 +2,7 @@
 # Real host-network observation; run on an otherwise quiet test LAN.
 set -euo pipefail
 
-image="${IMAGE:-ghcr.io/projectbluefin/ghostscript-printer-app:build}"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-service-advertisements}"
 app="${APP:-ghostscript-printer-app}"
 state_root="${STATE_ROOT:-/var/lib/$app}"
 driver="${DRIVER:-generic--pcl-6-pcl-xl-printer--pxlcolor-recommended-en}"

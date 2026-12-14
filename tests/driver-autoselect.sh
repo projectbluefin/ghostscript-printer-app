@@ -10,7 +10,7 @@
 # callback without a server, a device or a network.
 set -euo pipefail
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-driver-autoselect}"
 
 # Always build from this checkout's graph. Never test an unrelated pulled image.
 just build

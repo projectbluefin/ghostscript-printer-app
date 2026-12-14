@@ -15,7 +15,7 @@
 # service names. Opt-in, not part of `just verify` (needs host Avahi and multicast).
 set -euo pipefail
 
-image="ghcr.io/projectbluefin/ghostscript-printer-app:build"
+image="${IMAGE:?IMAGE is not set: run via just (it exports IMAGE from image_ref), e.g. just verify-discovery-default-port}"
 model="generic--pcl-6-pcl-xl-printer--pxlcolor-recommended-en"
 
 state_a="$(mktemp -d)"
