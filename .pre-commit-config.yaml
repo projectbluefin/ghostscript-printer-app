@@ -23,6 +23,12 @@ repos:
       - id: actionlint
   - repo: local
     hooks:
+      - id: no-restated-image-ref
+        name: Block restated image ref in tests (Justfile image_ref is the single source)
+        language: pygrep
+        entry: ghcr\.io/projectbluefin/ghostscript-printer-app:build
+        types: [shell, python]
+        files: ^tests/
       - id: no-floating-action-tags
         name: Block floating GitHub Action tags (@main, @v*)
         language: pygrep
