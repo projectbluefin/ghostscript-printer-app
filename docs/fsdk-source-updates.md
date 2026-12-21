@@ -23,6 +23,11 @@ including one that moves FSDK's Ghostscript:
 - The publish workflow reads the FSDK version and ref from
   `elements/freedesktop-sdk.bst` at the pinned fsdk-containers commit and stamps
   them as the `io.projectbluefin.fsdk.*` labels and index annotations.
+- `just bst` and `just sbom` regenerate the gitignored
+  `junction-files/fsdk-containers/include/fsdk-version.yml` from the pinned
+  fsdk-containers commit (`scripts/stage-fsdk-version.sh`), so the shared
+  printing runtime layer key stays in sync across FSDK point releases without
+  committing version metadata alongside the junction bump.
 
 Renovate automerges the PR: once `just validate` passes, the PR enters the
 merge queue, which runs the full native amd64 and arm64 build and `just verify`

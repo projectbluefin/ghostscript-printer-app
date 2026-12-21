@@ -14,6 +14,7 @@ bst *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "${HOME}/.cache/buildstream"
+    "{{ justfile_directory() }}/scripts/stage-fsdk-version.sh"
     RE_FLAG=()
     PF_PID=""
     cleanup() { [[ -n "$PF_PID" ]] && kill "$PF_PID" 2>/dev/null || true; }
@@ -56,6 +57,7 @@ validate:
     just verify-entrypoint-validation
     python3 tests/test_make_version.py
     tests/fsdk-pin.sh
+    tests/stage-fsdk-version.sh
     tests/source-pins.sh
     tests/seed-printing-base.sh
     tests/oci-archive-digest.sh
@@ -270,6 +272,7 @@ sbom:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "${HOME}/.cache/buildstream" "${HOME}/.cache/pip"
+    "{{ justfile_directory() }}/scripts/stage-fsdk-version.sh"
     git_sha="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
     podman run --rm \
         --privileged \
