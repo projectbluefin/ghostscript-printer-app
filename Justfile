@@ -250,6 +250,7 @@ verify-rootless-usb:
 # before it touches the image or persistent state, and must launch, supervise
 # and stop its daemons as tests/entrypoint-supervisor.sh specifies.
 verify-entrypoint-validation:
+    tests/source-printing-base-test.sh
     tests/entrypoint-validation.sh
     tests/entrypoint-supervisor.sh
 
