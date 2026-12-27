@@ -269,6 +269,9 @@ verify:
     just verify-slim
 
 
+# The commit pins only buildstream-sbom itself. --no-build-isolation and
+# --no-deps make pip use the packages already in the pinned bst2 image,
+# instead of downloading the newest helper packages into the publish job.
 sbom:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -289,7 +292,7 @@ sbom:
         bash -c '
             installed=0
             for attempt in 1 2 3; do
-                if pip install --quiet \
+                if pip install --quiet --no-build-isolation --no-deps \
                     git+https://gitlab.com/BuildStream/buildstream-sbom.git@0706fec3bedf6f73bd9d2fed32c2aed585feef8d; then
                     installed=1
                     break
