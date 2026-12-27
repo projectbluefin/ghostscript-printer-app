@@ -88,6 +88,24 @@ for _ in $(seq 1 30); do
 done
 [[ -f /run/avahi-daemon/pid ]]
 
+# Avahi writes its PID file before it answers on the system bus, and PAPPL
+# registers DNS-SD only once at startup. Wait for an answer, or the printers
+# stay unadvertised until the next restart.
+avahi_ready=0
+for _ in $(seq 1 30); do
+  if DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+    dbus-send --system --print-reply --dest=org.freedesktop.Avahi / \
+      org.freedesktop.Avahi.Server.GetAPIVersion >/dev/null 2>&1; then
+    avahi_ready=1
+    break
+  fi
+  sleep 0.1
+done
+if ((!avahi_ready)); then
+  printf 'Avahi did not answer on the system bus; DNS-SD advertisements would be missing\n' >&2
+  exit 1
+fi
+
 args=(-o "log-file=$state_dir/ghostscript-printer-app.log" "${printer_app_args[@]}")
 ghostscript-printer-app "${args[@]}" server &
 children+=("$!")

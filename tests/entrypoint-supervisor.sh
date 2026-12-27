@@ -20,7 +20,8 @@
 #   daemons      line after supervision             .. line before arguments
 #   arguments    args=(-o "log-file=...")           .. line before the server launch
 #   launch       ghostscript-printer-app ... server & .. end of file
-# The daemons block runs only in the killed-container check, under a scratch /run.
+# The daemons block runs only in the killed-container and Avahi readiness checks,
+# under a scratch /run and with dbus-send stood in for.
 # Elsewhere dbus-daemon and avahi-daemon are stand-ins started by the harness,
 # and ghostscript-printer-app by a stub on PATH that records its arguments.
 set -euo pipefail
@@ -312,6 +313,7 @@ if RUN_DIR="$case_dir/run" timeout 30 bash -c '
     [[ ! -e "$RUN_DIR/avahi-daemon/pid" ]] || return 255
     printf "%s\n" "$BASHPID" >"$RUN_DIR/avahi-daemon/pid"
   }
+  dbus-send() { return 0; }
   children=()
   source "$1"
   [[ "${#children[@]}" == 2 ]]
@@ -321,6 +323,48 @@ if RUN_DIR="$case_dir/run" timeout 30 bash -c '
   pass 'both daemons start when a killed run left its files behind'
 else
   fail "leftover runtime files: a daemon did not start: $(cat "$case_dir/stderr")"
+fi
+
+# --- Avahi readiness ----------------------------------------------------------
+
+# Avahi writes its PID file before it answers on the system bus, and PAPPL
+# registers DNS-SD only once. dbus-send stands in for the probe: it fails for
+# the given number of calls, or always with "never", and records the count.
+# run_daemons <failed probes|never>
+run_daemons() {
+  mkdir -p "$case_dir/run/dbus" "$case_dir/run/avahi-daemon"
+  RUN_DIR="$case_dir/run" AVAHI_BUS="$1" PROBES="$case_dir/probes" timeout 30 bash -c '
+    set -euo pipefail
+    dbus-daemon() { make_socket "$RUN_DIR/dbus/system_bus_socket"; }
+    avahi-daemon() { printf "%s\n" "$BASHPID" >"$RUN_DIR/avahi-daemon/pid"; }
+    probes=0
+    dbus-send() {
+      probes=$((probes + 1))
+      printf "%s\n" "$probes" >"$PROBES"
+      [[ "$AVAHI_BUS" != never ]] && ((probes > AVAHI_BUS))
+    }
+    children=()
+    source "$1"
+    wait "${children[@]}"
+  ' daemons "$work/daemons.sh" 2>"$case_dir/stderr"
+}
+
+new_case
+if ! run_daemons 3; then
+  fail "Avahi answering late: startup gave up: $(cat "$case_dir/stderr")"
+elif [[ "$(cat "$case_dir/probes" 2>/dev/null || true)" != 4 ]]; then
+  fail "Avahi answering late: $(cat "$case_dir/probes" 2>/dev/null || echo 0) probe(s), expected 4"
+else
+  pass 'startup waits until Avahi answers on the system bus'
+fi
+
+new_case
+if run_daemons never; then
+  fail 'Avahi never answering: startup continued without DNS-SD'
+elif ! grep -q '^Avahi did not answer on the system bus' "$case_dir/stderr"; then
+  fail "Avahi never answering: unexpected error: $(cat "$case_dir/stderr")"
+else
+  pass 'startup fails when Avahi never answers on the system bus'
 fi
 
 # --- stop on request ----------------------------------------------------------
