@@ -61,6 +61,7 @@ validate:
     tests/source-pins.sh
     tests/seed-printing-base.sh
     tests/oci-archive-digest.sh
+    tests/prepare-parent.sh
     python3 tests/snap-parity-matrix.py
     python3 tests/test_snap_parity_matrix.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/renovate.py
@@ -129,8 +130,20 @@ export:
 # Cosign verifies the signature, then skopeo writes the OCI layout to
 # runtime-parent/ for elements/printer-app/runtime-parent.bst to mount at
 # /parent. Needs skopeo + cosign.
+#
+# The layer is looked up, verified and copied over the network, so a failure is
+# retried twice. PARENT_RETRY_DELAY sets the seconds between attempts.
 prepare-parent:
-    bash scripts/fetch-runtime-parent.sh
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for attempt in 1 2 3; do
+        if bash scripts/fetch-runtime-parent.sh; then
+            exit 0
+        fi
+        echo "prepare-parent failed (attempt ${attempt}/3)" >&2
+        if [[ "$attempt" -lt 3 ]]; then sleep "${PARENT_RETRY_DELAY:-15}"; fi
+    done
+    exit 1
 
 # Layer 0 of the built image must be the shared runtime layer, byte for byte,
 # so families pinned to the same fsdk-containers ref share one download.
