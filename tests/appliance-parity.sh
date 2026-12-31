@@ -13,7 +13,7 @@ expect_equal() {
 }
 size_limit_bytes="${IMAGE_SIZE_LIMIT_BYTES:-524288000}"
 
-just build
+[[ "${IMAGE_BUILT:-}" == 1 ]] || just build
 
 advertised_ghostscript_drivers="$(python3 - <<'PY'
 import pathlib

@@ -55,7 +55,7 @@ wait_for_app() {
   return 1
 }
 
-just build
+[[ "${IMAGE_BUILT:-}" == 1 ]] || just build
 
 for element in \
   dymo-cups-drivers \

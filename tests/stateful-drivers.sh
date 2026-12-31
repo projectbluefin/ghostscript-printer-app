@@ -34,7 +34,7 @@ wait_for_http() {
   return 1
 }
 
-just build
+[[ "${IMAGE_BUILT:-}" == 1 ]] || just build
 
 require_runtime_deps() {
   local element="$1" graph dependency

@@ -194,7 +194,7 @@ check_private_state() {
   fi
 }
 
-just build
+[[ "${IMAGE_BUILT:-}" == 1 ]] || just build
 # Inspect the shipped layer before its entrypoint can alter the filesystem.
 podman run --rm --entrypoint /usr/bin/bash "$image" -ec '
   test ! -e /etc/avahi/services/ssh.service

@@ -62,6 +62,7 @@ validate:
     tests/seed-printing-base.sh
     tests/oci-archive-digest.sh
     tests/prepare-parent.sh
+    tests/verify-builds-once.sh
     python3 tests/snap-parity-matrix.py
     python3 tests/test_snap_parity_matrix.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/renovate.py
@@ -269,9 +270,16 @@ verify-entrypoint-validation:
     tests/entrypoint-validation.sh
     tests/entrypoint-supervisor.sh
 
+# Builds the image once for every check in verify-image. A check run on its own
+# still builds first, so it never tests a stale image.
 verify:
     just validate
     just verify-cups-patch-chain
+    just build
+    IMAGE_BUILT=1 just verify-image
+
+# The checks `just verify` runs against the built image.
+verify-image:
     just verify-ghostscript-romfs
     just verify-core
     just verify-payload

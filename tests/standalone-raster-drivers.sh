@@ -21,7 +21,7 @@ wait_for_http() {
   return 1
 }
 
-just build
+[[ "${IMAGE_BUILT:-}" == 1 ]] || just build
 
 podman run --rm --entrypoint /usr/bin/bash "$image" -c '
   set -euo pipefail

@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-just build
+[[ "${IMAGE_BUILT:-}" == 1 ]] || just build
 
 podman run --rm --entrypoint /usr/bin/bash "$image" -c '
   set -euo pipefail
