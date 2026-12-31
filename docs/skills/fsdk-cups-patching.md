@@ -104,8 +104,10 @@ fsdk-containers' printing patch; run `just verify-cups-patch-chain` first when
 bumping `elements/fsdk-containers.bst`, since it checks the resolved Ghostscript
 configuration that patch produces.
 
-The ROMFS gate calls `just build` to build and export the checkout's current graph.
-It does not accept a prebuilt image override. Keep the pxljr PPD's default Letter
+Run on its own, the ROMFS gate first calls `just build` to build and export the
+checkout's current graph. Under `just verify`, which sets `IMAGE_BUILT=1`, it reuses
+the image that run has just built. Do not set `IMAGE_BUILT` by hand: the gate could
+then test a stale image. Keep the pxljr PPD's default Letter
 page and normal resolution: reduced raster dimensions can miss the lazy ICC read
 that previously failed with `free(): invalid size` in `s_block_read_process`.
 A separate Ghostscript invocation reads `%rom%iccprofiles/default_rgb.icc`, checks
