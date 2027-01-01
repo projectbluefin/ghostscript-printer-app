@@ -454,6 +454,8 @@ jobs:
       # publication only when stable is that same index and it names this
       # commit, and refuses otherwise. <VERSION>, its per-architecture tags and
       # stable move to the newest verified main commit.
+      # Write sha-<commit> last so a failed tag update can be retried
+      # without triggering the overwrite guard above.
       - name: Tag the verified image
         if: steps.publish.outputs.already_published != 'true'
         env:
@@ -479,11 +481,11 @@ jobs:
             printf 'Could not read %s:stable: %s\n' "$IMAGE" "$current" >&2
             exit 1
           fi
-          oras tag "${IMAGE}@${DIGEST}" "sha-${REVISION}"
           oras tag "${IMAGE}@${X86_64_DIGEST}" "${VERSION}-x86_64"
           oras tag "${IMAGE}@${AARCH64_DIGEST}" "${VERSION}-aarch64"
           oras tag "${IMAGE}@${DIGEST}" "${VERSION}"
           oras tag "${IMAGE}@${DIGEST}" stable
+          oras tag "${IMAGE}@${DIGEST}" "sha-${REVISION}"
           for tag in "sha-${REVISION}" "${VERSION}" stable; do
             [[ "$(skopeo inspect --raw "docker://${IMAGE}:${tag}" | sha256sum | cut -d' ' -f1)" == "${DIGEST#sha256:}" ]]
           done

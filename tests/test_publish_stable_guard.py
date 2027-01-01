@@ -21,16 +21,21 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/registry-actions.yml"
 
-# Once anything is tagged, every read returns the newly published index.
 SKOPEO = """#!/usr/bin/env bash
-if [[ -s tagged ]]; then cat new.json; exit 0; fi
-if [[ "${!#}" == *:sha-* ]]; then cat commit.json; exit $?; fi
+tag=${!#}
+if [[ -f tagged ]] && grep -Fxq "${tag##*:}" tagged; then cat new.json; exit 0; fi
+if [[ "${!#}" == *:sha-* ]]; then
+  if [[ -f commit.json ]]; then cat commit.json; exit 0; fi
+  echo "manifest unknown" >&2
+  exit 1
+fi
 if [[ -f stable.json ]]; then cat stable.json; exit 0; fi
 cat stable.err >&2
 exit 1
 """
 ORAS = """#!/usr/bin/env bash
-printf '%s\\n' "${@:3}" >> tagged
+if [[ -f fail-stable && $3 == stable ]]; then exit 1; fi
+printf '%s\\n' "$3" >> tagged
 """
 
 
@@ -104,6 +109,8 @@ class StableGuardTests(unittest.TestCase):
 
     def probe_commit(self, revision):
         script = next(s["run"] for s in publish_steps() if s.get("id") == "publish")
+        # Stop after the registry guard, before reading the build archives.
+        script = script.split("version_of() {", 1)[0]
         output = self.dir / "output"
         output.touch()
         env = dict(
@@ -140,6 +147,21 @@ class StableGuardTests(unittest.TestCase):
     def test_newer_commit_moves_stable(self):
         self.stable_is(self.older)
         self.assert_published(self.publish(self.newer))
+
+    def test_retry_after_stable_tag_failure(self):
+        self.stable_is(self.older)
+        failure = self.dir / "fail-stable"
+        failure.touch()
+        self.assertNotEqual(self.publish(self.newer).returncode, 0)
+        version_tags = ["1.0.0-1-x86_64", "1.0.0-1-aarch64", "1.0.0-1"]
+        self.assertEqual(self.tagged(), version_tags)
+
+        failure.unlink()
+        probe = self.probe_commit(self.newer)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertNotIn("already_published=true", (self.dir / "output").read_text())
+        self.assert_published(self.publish(self.newer))
+        self.assertEqual(self.tagged(), version_tags * 2 + ["stable", f"sha-{self.newer}"])
 
     def test_older_commit_is_refused(self):
         self.stable_is(self.newer)
