@@ -11,5 +11,5 @@ sources:
   - kind: cpan
     index: "cpan:"
     name: Clone
-    suffix: authors/id/A/AT/ATOOMIC/Clone-0.50.tar.gz
-    sha256sum: f9732a4a857974db30905233589113003301b585b0cecda29a21cfba5bb014f9
+    suffix: authors/id/A/AT/ATOOMIC/Clone-0.53.tar.gz
+    sha256sum: 2ca900d6806fa5df15d3a90cfe4c3551378cc6789fb272d51a8e5d527c89ea26
