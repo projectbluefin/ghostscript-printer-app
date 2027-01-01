@@ -38,6 +38,13 @@ cups_source="$source_dir/fsdk-containers/freedesktop-sdk/components-_private-cup
 grep -q 'getenv("USB_QUIRK_DIR")' "$cups_source/backend/usb-libusb.c"
 grep -q 'browsers = /\*6\*/1' "$cups_source/backend/dnssd.c"
 
+# hpijs must be built from the source that carries HP's security backport.
+hpijs_source_dir=".bst/hpijs-patch-chain-source"
+rm -rf "$hpijs_source_dir"
+just bst source checkout --force --directory "$hpijs_source_dir" printer-app/hpijs.bst
+grep -rq --include=hpijs.cpp 'is_safe_path_component(user_name)' "$hpijs_source_dir"
+grep -rq --include=halftoner.cpp 'safe_mul_size_t(AdjustedInputWidth' "$hpijs_source_dir"
+
 app_deps="$(just bst show --deps all --format '%{name}' oci/ghostscript-printer-app.bst)"
 if ! grep -qxF 'fsdk-containers.bst:printing/base.bst' <<<"$app_deps"; then
   printf 'FAIL: the image does not build on fsdk-containers.bst:printing/base.bst\n' >&2

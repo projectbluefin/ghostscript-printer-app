@@ -6,6 +6,10 @@ sources:
     url: salsa:printing-team/hplip.v2.git
     track: debian/*
     ref: debian/3.26.4+dfsg0-3-0-gf27f786d5f1060cce7c92e42488bd5e5d00ba135
+  # HP's 3.26.6 and 3.26.10 security changes to the files hpijs is built from.
+  # Drop this patch queue once Debian tags debian/3.26.10+dfsg0-1 or later.
+  - kind: patch_queue
+    path: patches/hpijs
 
 build-depends:
   - fsdk-containers.bst:freedesktop-sdk.bst:public-stacks/buildsystem-autotools.bst
