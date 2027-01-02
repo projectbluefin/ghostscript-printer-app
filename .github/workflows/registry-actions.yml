@@ -102,6 +102,8 @@ jobs:
       - name: Install cosign
         continue-on-error: true
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
       # Seed printing/base.bst from the signed printing-base-devel bundle
       # (fsdk-containers docs/skills/printing-base.md, rule 4). Never fails
       # the job: any error falls through to a local build of the base.
@@ -219,6 +221,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes fuse3 jq podman skopeo
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
       - name: Install ORAS
         uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
       - name: Generate BuildStream-native SPDX SBOM
