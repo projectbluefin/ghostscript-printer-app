@@ -71,6 +71,7 @@ validate:
     python3 tests/test_publish_stable_guard.py
     python3 tests/test_publish_registry_retry.py
     python3 tests/test_ci_alert_cache_refill.py
+    python3 tests/test_cosign_version.py
     just show-graph
 
 # Loading the graph fetches the junctions (fsdk-containers and, through it,
